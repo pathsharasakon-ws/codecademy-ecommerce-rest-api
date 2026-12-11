@@ -183,4 +183,94 @@ router.delete('/items/:cartItemId', async (req, res, next) => {
   }
 });
 
+// 6. POST /api/cart/checkout - ชำระเงินและเปลี่ยนตะกร้าเป็นคำสั่งซื้อ (Order)
+router.post('/checkout', async (req, res, next) => {
+  const client = await db.getClient();
+
+  try {
+    const userId = req.user.id;
+    const cart = await getOrCreateCart(userId);
+
+    // 1. ดึงรายการสินค้าในตะกร้าพร้อมราคาและสต็อกปัจจุบัน
+    const cartItemsResult = await client.query(
+      `SELECT 
+         ci.id AS cart_item_id,
+         ci.product_id,
+         ci.qty,
+         p.name,
+         p.price,
+         p.stock
+       FROM cart_items ci
+       JOIN products p ON ci.product_id = p.id
+       WHERE ci.cart_id = $1`,
+      [cart.id]
+    );
+
+    const items = cartItemsResult.rows;
+    if (items.length === 0) {
+      return res.status(400).json({ error: 'Cannot checkout an empty cart.' });
+    }
+
+    // 2. ตรวจสอบสต็อกสินค้าทุกชิ้นก่อนเริ่มตัดยอด
+    for (const item of items) {
+      if (item.stock < item.qty) {
+        return res.status(400).json({
+          error: `Insufficient stock for "${item.name}". Available: ${item.stock}, Requested: ${item.qty}`,
+        });
+      }
+    }
+
+    // 3. คำนวณยอดรวมทั้งหมด
+    const total = items.reduce((sum, item) => sum + Number(item.price) * item.qty, 0);
+
+    // เริ่มต้น Transaction (ถ้าพังกลางทางจะย้อนกลับทั้งหมด)
+    await client.query('BEGIN');
+
+    // 4. สร้างคำสั่งซื้อใหม่ในตาราง orders
+    const orderResult = await client.query(
+      `INSERT INTO orders (user_id, total, status)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [userId, total.toFixed(2), 'COMPLETED']
+    );
+    const newOrder = orderResult.rows[0];
+
+    // 5. บันทึกรายการสินค้าลง order_items และตัดสต็อกสินค้าใน products
+    const createdOrderItems = [];
+    for (const item of items) {
+      const orderItemResult = await client.query(
+        `INSERT INTO order_items (order_id, product_id, qty, price)
+         VALUES ($1, $2, $3, $4)
+         RETURNING *`,
+        [newOrder.id, item.product_id, item.qty, item.price]
+      );
+      createdOrderItems.push(orderItemResult.rows[0]);
+
+      await client.query(
+        'UPDATE products SET stock = stock - $1 WHERE id = $2',
+        [item.qty, item.product_id]
+      );
+    }
+
+    // 6. ล้างสินค้าทั้งหมดออกจากตะกร้า
+    await client.query('DELETE FROM cart_items WHERE cart_id = $1', [cart.id]);
+
+    // ยืนยันการบันทึกข้อมูลทั้งหมด
+    await client.query('COMMIT');
+
+    res.status(201).json({
+      message: 'Checkout successful! Order has been created.',
+      order: {
+        ...newOrder,
+        items: createdOrderItems,
+      },
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    next(err);
+  } finally {
+    client.release(); // คืน Connection กลับเข้า Pool เสมอ
+  }
+});
+
 module.exports = router;
