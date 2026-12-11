@@ -162,6 +162,6 @@ Interactive Swagger UI: `http://localhost:3000/api-docs`
 | `404 Not Found` | Resource not found | Requested `productId`, `userId`, `cartItemId`, or `orderId` does not exist |
 | `409 Conflict` | Duplicate resource | Registering or updating with an email that already exists |
 | `500 Internal Server Error` | Server/database error | Unexpected runtime or SQL query failure |
-"""
+
 ---
 
