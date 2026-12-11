@@ -1,13 +1,31 @@
 const express = require('express');
+const session = require('express-session');
 require('dotenv').config();
 const db = require('./db');
+const passport = require('./config/passport');
 const authRouter = require('./routes/auth');
+const productsRouter = require('./routes/products');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+app.use(
+    session({
+        secret: process.env.SESSION_SECRET || 'fallback_secret_key',
+        resave: false,
+        saveUninitialized: false,
+        cookie: {
+            secure: false,
+            maxAge: 24 * 60 * 60 * 1000,
+        },
+    })
+);
+
+app.use(passport.initialize());
+app.use(passport.session());
 
 app.get('/', (req, res) => {
     res.status(200).json({ message: '🟢 E-Commerce REST API is running!' });
@@ -24,6 +42,7 @@ app.get('/db/health', async (req, res) => {
 });
 
 app.use('/api/auth', authRouter);
+app.use('/api/products', productsRouter);
 
 app.use((err, req, res, next) => {
     console.error(err.stack);

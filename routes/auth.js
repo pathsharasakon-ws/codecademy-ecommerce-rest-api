@@ -1,3 +1,4 @@
+const passport = require('passport');
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
@@ -34,5 +35,29 @@ router.post('/register', async (req, res, next) => {
         next(err);
     }
     });
+
+router.post('/login', (req, res, next) => {
+    passport.authenticate('local', (err, user, info) => {
+        if (err) return next(err);
+        if (!user) {
+            return res.status(401).json({ error: info?.message || 'Login failed.' });
+        }
+
+        req.logIn(user, (loginErr) => {
+            if (loginErr) return next(loginErr);
+            return res.status(200).json({
+                message: 'Logged in successfully!',
+                user,
+            });
+        });
+    }) (req, res, next);
+});
+
+router.post('/logout', (req, res, next) => {
+    req.logout((err) => {
+        if (err) return next(err);
+        res.status(200).json({ message: 'Logged out successfully!' });
+    });
+});
 
     module.exports = router;
