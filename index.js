@@ -6,6 +6,7 @@ const passport = require('./config/passport');
 const authRouter = require('./routes/auth');
 const productsRouter = require('./routes/products');
 const usersRouter = require('./routes/users');
+const cartRouter = require('./routes/cart');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -45,6 +46,7 @@ app.get('/db/health', async (req, res) => {
 app.use('/api/auth', authRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/users', usersRouter);
+app.use('/api/cart', cartRouter);
 
 app.use((err, req, res, next) => {
     console.error(err.stack);
